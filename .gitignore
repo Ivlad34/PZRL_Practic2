@@ -1,7 +1,6 @@
 *.o
 */
 *.out
-*.sh
 *.swp
 *.txt
 sed_simplified
