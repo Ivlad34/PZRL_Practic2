@@ -15,8 +15,6 @@ typedef struct
         int lenString;
 	//0 - изменение строоки, 1 - удаление
 	int delFlag;
-	//1 - ^, -1 - $, 0 - нет якорей
-	int statusAnchor;
         //Регулярное выражение по которому будем искать нужные строки для изменения
         regex_t regex;
 }Comand;

@@ -1,4 +1,4 @@
-#include "operations.h"
+﻿#include "operations.h"
 
 
 //Будет выводить ошибки регулярных выражений
@@ -15,92 +15,75 @@ int calculationComand( char *inputComand, Comand *comand )
 	//Для результата компиляции регулярного выражения
 	int resultReg = 0;
 	//Длинна шаблона
-	int lenStr = strlen(inputComand);
-	//Количество знаков '/'
-	int countLine = 0;
-
-	for( int symbol = 0; symbol < lenStr; symbol++)
-	{
-		if( strchr(inputComand, '/') != NULL )
-		{
-			countLine++;
-		}
-	}
+	size_t lenStr = strlen( inputComand );
 
 	if( inputComand[0] == 's' && inputComand[1] == '/' )
 	{
-		char *comands = strtok(inputComand, "/");
-		comands = strtok(NULL, "/");
-		if( *comands == '\0' )
+		char *pattern = inputComand + 2;
+		char *slash1 = strchr( pattern, '/' );
+
+		if( slash1 == NULL )
+		{
+			fprintf( stderr, "Ошибка ввода шаблона\n" );
+			return 1;
+		}
+		*slash1 = '\0';
+
+		char *replacement = slash1 + 1;
+		char *slash2 = strchr( replacement, '/' );
+
+		if( slash2 == NULL )
+		{
+			fprintf( stderr, "Ошибка ввода шаблона\n" );
+			return 1;
+		}
+		if( slash2[1] != '\0' )
+		{
+			fprintf( stderr, "Ошибка ввода шаблона\n" );
+			return 1;
+		}
+		*slash2 = '\0';
+
+		if( *pattern == '\0' )
 		{
 			fprintf( stderr, "Пустой шаблон\n" );
 			return 1;
 		}
-		if(( resultReg = regcomp( &comand->regex, comands, REG_EXTENDED )) != 0)
+
+		if(( resultReg = regcomp( &comand->regex, pattern, REG_EXTENDED )) != 0)
 		{
 			printRegErrors( resultReg, &comand->regex );
-			regfree( &comand->regex );
 			return 1;
 		}
-
-		if( comands[0] == '^' )
-		{
-			comand->statusAnchor = 1;
-		}
-		else if( comands[strlen(comands) - 1 ] == '$' )
-		{
-			comand->statusAnchor = -1;
-		}
-		else
-		{
-			comand->statusAnchor = 0;
-		}
-
-		comands = strtok(NULL, "/");
-
-		comand->stringToChange = comands;
-		comand->lenString = strlen(comands);
-		comands = strtok(NULL, "/");
-
+		
+		comand->lenString = strlen( replacement );
 		comand->delFlag = 0;
 		return 0;
 	}
-	else if( inputComand[lenStr - 1] == 'd' && inputComand[lenStr - 2] == '/' && 
-			inputComand[0] == '/')
+	else if( inputComand[0] == '/' && lenStr >= 3 &&
+	         inputComand[lenStr - 2] == '/' && inputComand[lenStr - 1] == 'd' )
 	{
-		char *comands = strtok(inputComand, "/");
-		if( *comands == '\0' )
-                {
-                        fprintf( stderr, "Пустой шаблон\n" );
-                        return 1;
-                }
+		char *pattern = inputComand + 1;
+		char *slash = strrchr( pattern, '/' );
 
-		if(regcomp( &comand->regex, comands, REG_EXTENDED ) != 0)
+		if( slash == NULL || slash[1] != 'd' || slash[2] != '\0' )
 		{
-			printRegErrors( resultReg, &comand->regex );
-			regfree( &comand->regex );
+			fprintf( stderr, "Ошибка ввода шаблона\n" );
 			return 1;
 		}
-		if( comands == "" )
+		*slash = '\0';
+
+		if( *pattern == '\0' )
 		{
-			printf("Ошибка ввода: пустая строка для удаление\n");
+			fprintf( stderr, "Пустой шаблон\n" );
+			return 1;
 		}
 
-		 if( comands[0] == '^' )
-                {
-                        comand->statusAnchor = 1;
-                }
-                else if( comands[strlen(comands) - 1 ] == '$' )
-                {
-                        comand->statusAnchor = -1;
-                }
-                else
-                {
-                        comand->statusAnchor = 0;
-                }
-
-		comands = strtok(NULL, "/");
-		comands = strtok(NULL, "/");
+		if(( resultReg = regcomp( &comand->regex, pattern, REG_EXTENDED )) != 0)
+		{
+			printRegErrors( resultReg, &comand->regex );
+			return 1;
+		}
 
 		comand->stringToChange = "";
 		comand->lenString = 0;
@@ -109,7 +92,7 @@ int calculationComand( char *inputComand, Comand *comand )
 	}
 	else
 	{
-		printf("Ошибка ввода шаблона\n");
+		fprintf( stderr, "Ошибка ввода шаблона\n" );
 		return 1;
 	}
 }
@@ -120,13 +103,11 @@ int findCoincid( Comand *comand, char *inputString)
 	//Поиск совпадений по шблону
 	int result = regexec( &comand->regex, inputString, 0, NULL, 0 );
 	
-	//По шаблону было найдено совпадение
 	if( result == 0 )
 	{
 		return 1;
 	}
 	
-	//По шаблону не было найдено совпадений
 	if ( result == REG_NOMATCH )
 	{
 		return 0;
@@ -140,110 +121,87 @@ int findCoincid( Comand *comand, char *inputString)
 int changeString( Comand *inputComand, char *inputStr, FILE *file )
 {
 	//Изначальная длинна строки, без '\0'
-        size_t leightStr = strlen( inputStr );
-        //Поиция в строке, с которой ищем совпадения
-        size_t searchPos = 0; 
-	//Проверка был ли сработан '^'
-	int notBOL = 0;
-	//1 - если предыдущее совпадение было непустым
-	int lastFindEmpty = 0;
+	size_t leightStr = strlen( inputStr );
+	//Позиция в строке, с которой ищем совпадения
+	size_t searchPos = 0;
+	//1, если предыдущее совпадение было непустым и закончилось в searchPos
+	int lastCoinsidEmpty = 0;
 
-   	while( searchPos <= leightStr )
+	while( searchPos <= leightStr )
 	{
 		//Будет хранить границы совпадения
-        	regmatch_t match;
-		//Хранит флаги regexec
+		regmatch_t match;
+		//REG_NOTBOL нужен, чтобы '^' не срабатывал повторно после замены
 		int regFlag = 0;
 
-		if( notBOL )
-                {
-                        regFlag = REG_NOTBOL;
-                }
+		if( searchPos > 0 )
+		{
+			regFlag = REG_NOTBOL;
+		}
 
-		//Ищем совпадения в строке с позиции searchPos	
-        	int result = regexec( &inputComand->regex, inputStr + searchPos, 1, &match, regFlag );
- 
-	        if( result == REG_NOMATCH )
-        	{
-	            break;
-        	}
-        	if( result != 0 )
-	        {
+		//Ищем совпадения в строке с позиции searchPos
+		int result = regexec( &inputComand->regex, inputStr + searchPos, 1, &match, regFlag );
+
+		if( result == REG_NOMATCH )
+		{
+			break;
+		}
+		if( result != 0 )
+		{
 			printRegErrors( result, &inputComand->regex );
 			return -1;
-        	}
+		}
 
 		//Начало совпадения, относительно начала строки
-                size_t matchStart = searchPos + (size_t)match.rm_so;
-                //Конец совпадения, относительно начала строки
-                size_t matchEnd = searchPos + (size_t)match.rm_eo; 
-	        
-	        if( matchEnd == matchStart )
-	        {
-			int isStartAnchor = 0, isEndAnchor = 0;
-			if( inputComand->statusAnchor == 1 && matchStart == 0 && !notBOL )
-			{
-				isStartAnchor = 1;
-			}
-			else if( inputComand->statusAnchor == -1 && matchEnd == leightStr &&
-					!(lastFindEmpty && matchStart == searchPos) )
-			{
-				isEndAnchor = 1;
-			} 
+		size_t matchStart = searchPos + (size_t)match.rm_so;
+		//Конец совпадения, относительно начала строки
+		size_t matchEnd = searchPos + (size_t)match.rm_eo;
 
-			if( !isStartAnchor && !isEndAnchor)
+		if( matchStart == matchEnd && matchStart == searchPos && lastCoinsidEmpty )
+		{
+			if( searchPos == leightStr )
 			{
-            			if( matchStart > searchPos  )
-				{
-					fwrite( inputStr + searchPos, 1, matchStart - searchPos, file );
-					searchPos = matchStart;
-				}
-				if( searchPos >= leightStr )
-				{
-			                break;
-				}
+				break;
+			}
+
+			fputc( inputStr[searchPos], file );
+			searchPos++;
+			lastCoinsidEmpty = 0;
+			continue;
+		}
+
+		fwrite( inputStr + searchPos, 1, matchStart - searchPos, file );
+		fputs( inputComand->stringToChange, file );
+
+		if( matchStart == matchEnd )
+		{
+			lastCoinsidEmpty = 0;
 			
-				fputc( inputStr[searchPos], file );
-				searchPos++;
-				lastFindEmpty = 0;
-				continue;
-			}
-			if( matchStart > searchPos)
-			{
-				fwrite( inputStr + searchPos, 1, matchStart - searchPos, file );
-				searchPos = matchStart;
-			}
-
-			fputs( inputComand->stringToChange, file );
-
-			if( isEndAnchor )
+			if( matchEnd >= leightStr )
 			{
 				searchPos = leightStr;
 				break;
 			}
 
-			notBOL = 1;
-			lastFindEmpty = 0;
-			continue;
+			fputc( inputStr[matchEnd], file );
+			searchPos = matchEnd + 1;
 		}
-	        
-		fwrite( inputStr + searchPos, 1, matchStart - searchPos, file );
-	        fputs( inputComand->stringToChange, file );
-		
-		searchPos = matchEnd;
-	        notBOL = 1;
-        	lastFindEmpty = 1;
-    }  
+		else
+		{
+			searchPos = matchEnd;
+			lastCoinsidEmpty = 1;
+		}
+	}
 
-    fwrite( inputStr + searchPos, 1, leightStr - searchPos, file );
- 
-    if( ferror( file ) )
-    {
-        fprintf( stderr, "Ошибка записи\n" );
-        return -1;
-    }
- 
-    return 0;
+	fwrite( inputStr + searchPos, 1, leightStr - searchPos, file );
+
+	if( ferror( file ) )
+	{
+		fprintf( stderr, "Ошибка записи\n" );
+		return -1;
+	}
+
+	return 0;
 }
 
 int editFile( char *pathFile, Comand *inputComand )
@@ -276,7 +234,7 @@ int editFile( char *pathFile, Comand *inputComand )
 	{
 		perror( tempPath );
 		fclose( originFile );
-		fclose( tempFile );
+		free( tempPath );
 		return -1;
 	}
 
@@ -326,23 +284,45 @@ int readFileByLine( FILE *originFile, FILE *tempFile, Comand *inputComand)
 			hadNewStr = 1;
 			currentStr[leightStr - 1] = '\0';
 		}
-
-		if( changeString(inputComand, currentStr, tempFile) != 0 )
+		
+		if( inputComand->delFlag )
 		{
-			status = -1;
-			break;
+			int matchStr = findCoincid( inputComand, currentStr );
+
+			if( matchStr < 0 )
+			{
+				status = -1;
+				break;
+			}
+			else if( matchStr == 1 )
+			{
+				continue;
+			}
+			if( fputs( currentStr, tempFile ) == EOF )
+			{
+				status = -1;
+				break;
+			}
+		}
+		else
+		{
+			if( changeString( inputComand, currentStr, tempFile ) != 0 )
+			{
+				status = -1;
+				break;
+			}
 		}
 
-		if( hadNewStr && fputc('\n', tempFile) == EOF )
+		if( hadNewStr && fputc('\n', tempFile) == EOF)
 		{
 			status = -1;
 			break;
 		}
 	}
 
-	if( status == 0 && ferror(originFile) )
+	if( !status && ferror(originFile) )
 	{
-		fprintf( stderr, "ошибка чтения файла\n" );
+		fprintf( stderr, "Ошибка чтения файла\n" );
 		status = -1;
 	}
 
